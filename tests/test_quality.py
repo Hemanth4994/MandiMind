@@ -25,7 +25,7 @@ def test_results_are_recorded_with_the_run_id(tmp_path):
     path = make_weather_db(tmp_path)
     con = duckdb.connect(str(path))
     run_checks(con, "abc123")
-    n, ids = con.sql("select count(*), count(distinct run_id) from ops.quality_checks").fetchone()
+    n, ids = con.execute("select count(*), count(distinct run_id) from ops.quality_checks").fetchone()
     con.close()
     assert (n, ids) == (5, 1)
 

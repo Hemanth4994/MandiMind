@@ -18,11 +18,11 @@ def run_checks(con, run_id=None):
         print("PASS" if passed else "FAIL", name, "-", detail)
 
     def count(where):
-        return con.sql(f"select count(*) from raw_weather.daily_weather where {where}").fetchone()[0]
+        return con.execute(f"select count(*) from raw_weather.daily_weather where {where}").fetchone()[0]
 
     today = date.today()
     expected = {(today - timedelta(days=i)).isoformat() for i in range(8)}
-    have = {r[0] for r in con.sql("select date from raw_weather.daily_weather").fetchall()}
+    have = {r[0] for r in con.execute("select date from raw_weather.daily_weather").fetchall()}
     missing = sorted(expected - have)
     latest = max(have) if have else None
 
