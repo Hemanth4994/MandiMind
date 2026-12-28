@@ -43,12 +43,40 @@ A job can finish successfully and still load bad data. So each row in `ops.pipel
 | success | bad | Loaded, but a check failed ("green but wrong"); `failed_checks` names which |
 | failed | not_checked | The source failed (for example HTTP 502 or a timeout); the error is stored |
 | skipped | ok / bad | Ingestion was skipped (`--no-ingest`); the stored data was still checked |
+| partial | ok / bad | History load only: some partitions loaded, then the run stopped (daily budget, rate limit or source errors); the error says why |
 
 The weather checks (`pipelines/quality.py`): **freshness** (latest day is today), **completeness** (all of the last 8 days exist), **valid_temperature** (max at most 55, min at least -10, min not above max), **valid_rain** (0 to 500 mm) and **no_nulls**. The mandi feed is not checked yet.
 
 ## Breaking the data on purpose
 
 `python pipelines/inject_fault.py gap|spike|nulls` damages the stored weather (deletes yesterday / sets today's maximum to 99 / nulls today's rain). Each fault should trip exactly one check: `gap` trips completeness, `spike` trips valid_temperature, `nulls` trips no_nulls. The tests assert exactly that. Setting `FAULT_MODE=spike` or `nulls` injects the same faults at the source, before loading.
+
+## History load: the cloud and scale track
+
+The weather and mandi feeds above are small. This part loads **hourly weather history for about 100 Indian cities** (from the Open-Meteo historical archive, which is built on ERA5 reanalysis; 6 variables, 2015 onward) into a partitioned Parquet lake. About 8,760 rows per city and year, so the default scope is roughly 9.6 million rows.
+
+```
+lake/weather_hourly/year=2024/city=pune/data.parquet      <- one file per city and year
+lake/_quarantine/weather_hourly/year=.../city=.../        <- a year that failed a check
+```
+
+`year=` and `city=` are Hive-style partitions: Athena, Spark and DuckDB read them from the folder names, so a query that filters on them opens only those folders. The files are written as zstd-compressed Parquet by DuckDB, to a temporary name first and renamed when complete, so a half-written file never counts as loaded.
+
+```bash
+python pipelines/history_load.py --dry-run                                       # plan and cost estimate, calls nothing
+python pipelines/history_load.py --cities 1 --start-year 2024 --end-year 2024    # one real call
+python pipelines/history_load.py                                                 # the default backfill, up to the daily budget
+python pipelines/lake_stats.py                                                   # files, rows, size on disk
+```
+
+- **Resumable.** A city-year already in the lake is skipped, so a stopped run continues where it stopped. Newest years load first.
+- **Budgeted.** The free API has daily call limits. `--budget` (default 5,000 units, an *estimate* of the API's own count) stops the run early and records how much is left. A rate-limit answer (HTTP 429) stops it at once; five errors in a row stop it too.
+- **Checked before it lands.** Seven checks run on every city-year (row count, timestamps, nulls, temperature range, percent range, physical range, grid cell near the city). A year that fails goes to the quarantine folder and the run is recorded with `data_status = bad`, even though the job itself succeeded.
+- **Recorded.** `ops.history_loads` has one row per attempted city-year, `ops.quality_checks` has the seven checks per run (names start with `history:`), and `ops.pipeline_runs` has one row per run with `source = 'history'`.
+
+The loader does not pin a dataset by default: the Open-Meteo page I checked does not list a `models` parameter. `--model era5` is there to pin one once that is verified against a real call.
+
+Weather data: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), based on ERA5 from Copernicus / ECMWF. Free use is non-commercial.
 
 ## MCP server
 
@@ -57,7 +85,7 @@ The weather checks (`pipelines/quality.py`): **freshness** (latest day is today)
 - `get_recent_runs(limit)`: recent runs with both statuses
 - `get_failed_checks(limit)`: recent failed quality checks
 - `get_weather(days)`: stored weather rows
-- `diagnose_run(run_id)`: statuses, error text, checks and a failure class (`upstream_unavailable`, `data_quality`, `pipeline_error` or `healthy`)
+- `diagnose_run(run_id)`: statuses, error text, checks and a failure class (`upstream_unavailable`, `rate_limited`, `data_quality`, `budget_reached`, `pipeline_error` or `healthy`)
 
 It reads `data/mandimind_weather.duckdb` by default, which is where the Kestra runs write. For a database somewhere else, such as a local run in the project folder, set `MANDIMIND_DB` to its path.
 
@@ -81,10 +109,11 @@ pip install -r requirements-run.txt "mcp[cli]>=2,<3" pytest
 python -m pytest -q
 ```
 
-The 25 tests need no network and no API key. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
+The 80 tests need no network and no API key. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
 
 ## What is not built yet
 
+- The history loader is tested against a fake API only. The first real load, the S3 copy of the lake, Spark compaction, Athena and dbt models are next.
 - The mandi source has returned only errors so far (HTTP 502 and timeouts since 2026-11-07), so there are no mandi rows and no mandi checks yet; its column names are unknown.
 - The AI on-call agent (retrieval over run history and runbooks, a LangGraph agent, evaluations) is planned, not built. The MCP server is the layer it would use.
 - dbt models, deployment on AWS with Terraform, and alerting when a run is green but wrong are not done.

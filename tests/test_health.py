@@ -13,6 +13,11 @@ from conftest import make_weather_db, rows, run_script
     ("KeyError: 'daily'", "", "pipeline_error"),
     ("", "", "healthy"),
     (None, None, "healthy"),
+    ("UpstreamError: HTTP 503: busy", "", "upstream_unavailable"),
+    ("UpstreamError: HTTP 504: gateway timeout", "", "upstream_unavailable"),
+    ("rate limited: HTTP 429: Daily API request limit exceeded.", "", "rate_limited"),
+    ("daily budget reached (5,000 units); 12 partitions left", "", "budget_reached"),
+    ("daily budget reached (5,000 units); 12 partitions left", "temperature_range", "data_quality"),
 ])
 def test_classify(error, failed, expected):
     assert health.classify(error, failed) == expected

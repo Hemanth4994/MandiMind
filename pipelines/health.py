@@ -44,10 +44,14 @@ def weather(days: int = 8):
 
 def classify(error, failed):
     e = (error or "").lower()
-    if "timed out" in e or "502" in e or "connection" in e:
+    if any(k in e for k in ("timed out", "502", "connection", "http 5", "upstreamerror")):
         return "upstream_unavailable"
+    if "http 429" in e or "rate limit" in e:
+        return "rate_limited"
     if failed:
         return "data_quality"
+    if "budget reached" in e:
+        return "budget_reached"
     if e:
         return "pipeline_error"
     return "healthy"
