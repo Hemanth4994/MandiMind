@@ -24,3 +24,23 @@ jobs:
         run: pip install -r requirements-run.txt "mcp[cli]>=2,<3" pytest
       - name: "Run the tests (no API key and no network needed: ingestion is skipped)"
         run: python -m pytest -q
+
+  spark:
+    name: spark compaction (python 3.12, java 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-run.txt
+      - name: Install the slim runtime set, pytest and PySpark
+        run: pip install -r requirements-run.txt pytest pyspark==4.0.5
+      - name: Run the compaction tests (a real local Spark session, no network needed)
+        run: python -m pytest -q tests/test_compact_lake.py

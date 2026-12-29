@@ -11,3 +11,4 @@ data/
 *.duckdb
 lake/
 *.tfvars
+lake_curated/
