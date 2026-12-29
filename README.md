@@ -53,7 +53,7 @@ The weather checks (`pipelines/quality.py`): **freshness** (latest day is today)
 
 ## History load: the cloud and scale track
 
-The weather and mandi feeds above are small. This part loads **hourly weather history for about 100 Indian cities** (from the Open-Meteo historical archive, which is built on ERA5 reanalysis; 6 variables, 2015 onward) into a partitioned Parquet lake. About 8,760 rows per city and year, so the default scope is roughly 9.6 million rows.
+The weather and mandi feeds above are small. This part loads **hourly weather history for about 120 Indian cities** (from the Open-Meteo historical archive, which is built on ERA5 reanalysis; 6 variables, 2015 onward) into a partitioned Parquet lake. About 8,760 rows per city and year, so the default scope (123 cities, 2015 to 2025) is about 11.9 million rows in 1,353 files.
 
 ```
 lake/weather_hourly/year=2024/city=pune/data.parquet      <- one file per city and year
@@ -67,6 +67,7 @@ python pipelines/history_load.py --dry-run                                      
 python pipelines/history_load.py --cities 1 --start-year 2024 --end-year 2024    # one real call
 python pipelines/history_load.py                                                 # the default backfill, up to the daily budget
 python pipelines/lake_stats.py                                                   # files, rows, size on disk
+python pipelines/lake_bench.py                                                   # files opened, MB and time for a wide and a narrow filter
 ```
 
 - **Resumable.** A city-year already in the lake is skipped, so a stopped run continues where it stopped. Newest years load first.
@@ -109,11 +110,11 @@ pip install -r requirements-run.txt "mcp[cli]>=2,<3" pytest
 python -m pytest -q
 ```
 
-The 80 tests need no network and no API key. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
+The 85 tests need no network and no API key. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
 
 ## What is not built yet
 
-- The history loader is tested against a fake API only. The first real load, the S3 copy of the lake, Spark compaction, Athena and dbt models are next.
+- The history loader has run against the real API (the backfill is in progress). The S3 bucket is written as Terraform code in `infra/` but not applied yet. Spark compaction, Athena and dbt models are next.
 - The mandi source has returned only errors so far (HTTP 502 and timeouts since 2026-11-07), so there are no mandi rows and no mandi checks yet; its column names are unknown.
 - The AI on-call agent (retrieval over run history and runbooks, a LangGraph agent, evaluations) is planned, not built. The MCP server is the layer it would use.
 - dbt models, deployment on AWS with Terraform, and alerting when a run is green but wrong are not done.
