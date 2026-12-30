@@ -133,11 +133,11 @@ pip install -r requirements-run.txt "mcp[cli]>=2,<3" pytest
 python -m pytest -q
 ```
 
-The 92 tests need no network and no API key. Seven of them run the Spark job and are skipped when PySpark or Java is not installed; GitHub Actions runs them in a separate `spark` job. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
+The 97 tests need no network and no API key. Eight of them run the Spark job and are skipped when PySpark or Java is not installed; GitHub Actions runs them in a separate `spark` job. Five tests check that the Athena table definitions in `infra/athena.tf` match the real Parquet files (one of the five is among the eight). They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
 
 ## What is not built yet
 
-- The history loader has run against the real API (the backfill is in progress). The S3 bucket and a cost alert are applied with Terraform (`infra/`). The Spark compaction job is written and tested; its run on the real lake and the Athena and dbt models are next.
+- The history loader has run against the real API (the backfill is in progress). The S3 bucket and a cost alert are applied with Terraform (`infra/`). The Spark compaction job has run on a part of the lake; its final run needs the full backfill. The Athena tables are written (`infra/athena.tf`) but not applied yet. dbt models are next.
 - The mandi source has returned only errors so far (HTTP 502 and timeouts since 2026-11-07), so there are no mandi rows and no mandi checks yet; its column names are unknown.
 - The AI on-call agent (retrieval over run history and runbooks, a LangGraph agent, evaluations) is planned, not built. The MCP server is the layer it would use.
 - dbt models, deployment on AWS with Terraform, and alerting when a run is green but wrong are not done.

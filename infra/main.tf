@@ -45,6 +45,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "lake" {
       days_after_initiation = 7
     }
   }
+
+  # Athena writes one result file per query. Nobody needs them after a week.
+  rule {
+    id     = "expire-athena-results"
+    status = "Enabled"
+
+    filter {
+      prefix = "athena-results/"
+    }
+
+    expiration {
+      days = 7
+    }
+  }
 }
 
 # The free plan pays with credits, and a normal budget subtracts credits, so it would never fire.
