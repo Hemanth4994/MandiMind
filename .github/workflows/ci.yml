@@ -44,3 +44,25 @@ jobs:
         run: pip install -r requirements-run.txt pytest pyspark==4.0.5
       - name: Run the compaction tests (a real local Spark session, no network needed)
         run: python -m pytest -q tests/test_compact_lake.py tests/test_athena_schema.py
+
+  dbt:
+    name: dbt (parse and model tests, python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dbt.txt
+      - name: Install the slim runtime set, dbt and pytest
+        run: pip install -r requirements-run.txt -r requirements-dbt.txt pytest
+      - name: dbt parse (reads the project files only, no AWS call)
+        working-directory: dbt
+        env:
+          LAKE_BUCKET: ci-placeholder
+        run: dbt parse
+      - name: Run the model tests (the model SQL runs in DuckDB on data with known answers)
+        run: python -m pytest -q tests/test_dbt_models.py
+

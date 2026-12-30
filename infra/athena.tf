@@ -31,12 +31,17 @@ resource "aws_glue_catalog_database" "lake" {
 
 # A workgroup keeps the query results in our bucket and stops any query that scans more than 1 GB.
 # The whole lake is about 110 MB, so the limit never gets in the way, and a mistake stays cheap.
+#
+# enforce_workgroup_configuration is false on purpose. When a workgroup forces the results location, dbt-athena
+# leaves out `external_location` and Athena writes the dbt tables under athena-results/tables/. The lifecycle rule
+# in main.tf deletes that prefix after 7 days, so the tables would lose their data. With false, dbt writes its tables
+# to s3://<bucket>/dbt/ and only the query result files go to athena-results/ (the workgroup location is the default).
 resource "aws_athena_workgroup" "lake" {
   name          = "mandimind"
   force_destroy = true
 
   configuration {
-    enforce_workgroup_configuration    = true
+    enforce_workgroup_configuration    = false
     publish_cloudwatch_metrics_enabled = false
     bytes_scanned_cutoff_per_query     = 1073741824
 

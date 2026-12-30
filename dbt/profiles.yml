@@ -1,0 +1,16 @@
+# Athena connection. It holds no secret: dbt-athena finds your AWS login the same way the AWS CLI does.
+# Set the bucket name first (PowerShell):   $env:LAKE_BUCKET = "<bucket from terraform output lake_bucket>"
+mandimind:
+  target: dev
+  outputs:
+    dev:
+      type: athena
+      region_name: ap-southeast-2
+      database: awsdatacatalog          # the Glue catalog
+      schema: mandimind_dbt             # the Glue database where dbt builds its views and tables
+      work_group: mandimind             # has the 1 GB limit per query
+      s3_staging_dir: "s3://{{ env_var('LAKE_BUCKET') }}/athena-results/dbt/"   # query results: removed after 7 days
+      s3_data_dir: "s3://{{ env_var('LAKE_BUCKET') }}/dbt/"                     # the data of the dbt tables: kept
+      s3_data_naming: schema_table      # fixed folder per table: s3://<bucket>/dbt/<schema>/<table>/
+      threads: 4
+      num_retries: 2

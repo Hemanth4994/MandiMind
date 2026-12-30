@@ -124,6 +124,28 @@ docker run --rm -v "${PWD}:/work" -w /work mandimind-spark python spark/compact_
 
 The whole lake is about 110 MB, so DuckDB could do this merge alone. Spark is used here because this is the step that scales: the same job runs on a cluster (for example EMR Serverless) when the data is 1,000 times larger.
 
+### Athena and dbt
+
+`infra/athena.tf` creates the Glue database `mandimind`, two Athena tables and a workgroup that stops any query scanning more than 1 GB: `weather_raw` is the raw lake (partitions `year` and `city`) and `weather_curated` is the Spark output (partition `year`). `sql/athena/compare.sql` asks both tables the same three questions, so that "Data scanned" and "Run time" can be compared.
+
+`dbt/` is a dbt project for Athena (adapter `dbt-athena`). It builds on `weather_curated`:
+
+| Model | What it holds |
+|---|---|
+| `stg_weather_hourly` (view) | the hourly rows with readable names and units |
+| `daily_city_weather` (table) | one row per city and day: minimum, maximum and mean temperature, rain, humidity, pressure, cloud, wind |
+| `city_year_climate` (table) | one row per city and year: mean temperature, hottest and coldest value, rain, wet days (at least 1 mm), days at or over 40 degrees C |
+
+Four data tests guard the result: no city and hour twice (this catches a file that sits in S3 two times), 24 hours in every day, only full years, and minimum not above average not above maximum. The models and tests also run in the unit tests on a small data set with known answers (DuckDB, no AWS). A first `dbt build` on Athena passed all 22 checks (3 models and 19 tests) in about a minute.
+
+```bash
+pip install -r requirements-dbt.txt
+cd dbt
+$env:LAKE_BUCKET = "<bucket name>"      # PowerShell; the name is in `terraform output lake_bucket`
+dbt debug                                # checks the connection (an `aws login` session needs botocore[crt], which the requirements file installs)
+dbt build                                # builds the models, then runs the tests
+```
+
 **Kestra.** `kestra/docker-compose.yml` starts Kestra and Postgres on http://localhost:8081 (development settings: default passwords, never expose it to the internet). Start it with `docker compose -f kestra/docker-compose.yml up -d --pull never`. `kestra/flows/mandimind_run.yml` is a copy of the flow: it clones this repo, installs `requirements-run.txt` in a Python container and runs `run_all.py` against a mounted `data/` folder, with a daily 07:00 India-time trigger. Kestra's clock is UTC, so the trigger sets the timezone.
 
 ## Tests
@@ -133,11 +155,11 @@ pip install -r requirements-run.txt "mcp[cli]>=2,<3" pytest
 python -m pytest -q
 ```
 
-The 97 tests need no network and no API key. Eight of them run the Spark job and are skipped when PySpark or Java is not installed; GitHub Actions runs them in a separate `spark` job. Five tests check that the Athena table definitions in `infra/athena.tf` match the real Parquet files (one of the five is among the eight). They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
+The 114 tests need no network and no API key. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. Eight of them run the Spark job and are skipped when PySpark or Java is not installed; GitHub Actions runs them in a separate `spark` job. Five tests check that the Athena table definitions in `infra/athena.tf` match the real Parquet files (one of the five is among the eight). Seventeen tests run the dbt model SQL in DuckDB and check the exact numbers; a separate `dbt` job also runs `dbt parse`. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
 
 ## What is not built yet
 
-- The history loader has run against the real API (the backfill is in progress). The S3 bucket and a cost alert are applied with Terraform (`infra/`). The Spark compaction job has run on a part of the lake; its final run needs the full backfill. The Athena tables are written (`infra/athena.tf`) but not applied yet. dbt models are next.
+- The history loader has run against the real API (the backfill is in progress). The S3 bucket and a cost alert are applied with Terraform (`infra/`). The Spark compaction job has run on a part of the lake; its final run needs the full backfill. The Athena tables are applied and give the same answers on the raw and the curated copy. The dbt models run on Athena (`dbt build` passes). The scheduled cloud run, the CI deploy role and the dashboard are next.
 - The mandi source has returned only errors so far (HTTP 502 and timeouts since 2026-11-07), so there are no mandi rows and no mandi checks yet; its column names are unknown.
 - The AI on-call agent (retrieval over run history and runbooks, a LangGraph agent, evaluations) is planned, not built. The MCP server is the layer it would use.
 - dbt models, deployment on AWS with Terraform, and alerting when a run is green but wrong are not done.

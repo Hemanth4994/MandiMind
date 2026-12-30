@@ -12,3 +12,7 @@ data/
 lake/
 *.tfvars
 lake_curated/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml

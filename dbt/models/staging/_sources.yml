@@ -1,0 +1,40 @@
+version: 2
+
+sources:
+  - name: lake
+    description: The Parquet lake in S3, read through the Glue tables that Terraform creates (infra/athena.tf).
+    database: awsdatacatalog
+    schema: mandimind
+    tables:
+      - name: weather_curated
+        description: >
+          Hourly weather for about 120 Indian cities, written by the Spark compaction job
+          (one file per year, rows sorted by city and time). Source: Open-Meteo historical API (ERA5), CC BY 4.0.
+        columns:
+          - name: city
+            description: City slug, for example `pune`.
+            tests: [not_null]
+          - name: ts
+            description: Hour, in local India time (Asia/Kolkata).
+            tests: [not_null]
+          - name: year
+            description: Partition column. Always the year of `ts`.
+            tests: [not_null]
+          - name: temperature_2m
+            description: Air temperature 2 m above ground, degrees Celsius.
+            tests: [not_null]
+          - name: relative_humidity_2m
+            description: Relative humidity, percent.
+            tests: [not_null]
+          - name: precipitation
+            description: Rain and snow in the hour, millimetres.
+            tests: [not_null]
+          - name: surface_pressure
+            description: Air pressure at the surface, hPa.
+            tests: [not_null]
+          - name: cloud_cover
+            description: Cloud cover, percent.
+            tests: [not_null]
+          - name: wind_speed_10m
+            description: Wind speed 10 m above ground, km/h.
+            tests: [not_null]

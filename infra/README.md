@@ -39,7 +39,7 @@ terraform destroy
 | Resource | What it is |
 |---|---|
 | `aws_glue_catalog_database.lake` | The database `mandimind` |
-| `aws_athena_workgroup.lake` | Workgroup `mandimind`: results go to `s3://<bucket>/athena-results/`, and a query that would scan more than 1 GB is stopped |
+| `aws_athena_workgroup.lake` | Workgroup `mandimind`: results go to `s3://<bucket>/athena-results/` by default, and a query that would scan more than 1 GB is stopped. It does not force the results location: dbt then writes its tables to `s3://<bucket>/dbt/`, which the 7-day rule does not touch (see the comment in `athena.tf`) |
 | `aws_glue_catalog_table.weather_raw` | The raw lake, partitioned by `year` and `city` |
 | `aws_glue_catalog_table.weather_curated` | The Spark output, partitioned by `year`; `city` is a column |
 

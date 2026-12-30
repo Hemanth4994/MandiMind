@@ -11,9 +11,7 @@ python-dotenv
 pyyaml
 
 # ---------- Phase 3: Warehouse + transformations ----------
-dbt-core==1.12.6
-db-dtypes
-dbt-bigquery
+# dbt on Athena (the warehouse is Athena over the S3 lake): pip install -r requirements-dbt.txt
 
 # ---------- Phase 4: RAG + MCP ----------
 # langchain

@@ -1,0 +1,6 @@
+# dbt on Athena. Install in the project venv:  pip install -r requirements-dbt.txt
+# tests/test_dbt_models.py also needs sqlglot and pyyaml. Both come with dlt (requirements-run.txt).
+dbt-core==1.12.6
+dbt-athena==1.11.3
+# `aws login` sessions need the AWS common runtime (without it dbt debug says: Using the login credential provider requires ... botocore[crt])
+botocore[crt]
