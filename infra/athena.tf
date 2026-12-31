@@ -5,6 +5,8 @@
 #   weather_curated  the Spark output  s3://<bucket>/lake_curated/weather_hourly/year=YYYY/part-....parquet
 #                    partition: year. `city` is a normal column here. Partition projection finds the year folders,
 #                    so nothing has to be repaired.
+#   weather_recent   the daily top-up  s3://<bucket>/lake_recent/weather_hourly/obs_date=YYYY-MM-DD/data.parquet
+#                    partition: obs_date (a day, as text). `city` is a normal column. Projection finds the day folders.
 #
 # The column list below must match the Parquet files. tests/test_athena_schema.py checks that.
 
@@ -115,6 +117,55 @@ resource "aws_glue_catalog_table" "weather_curated" {
 
   storage_descriptor {
     location      = "s3://${aws_s3_bucket.lake.bucket}/lake_curated/weather_hourly/"
+    input_format  = local.parquet_input_format
+    output_format = local.parquet_output_format
+
+    ser_de_info {
+      serialization_library = local.parquet_serde
+    }
+
+    dynamic "columns" {
+      for_each = local.weather_columns
+      content {
+        name = columns.value.name
+        type = columns.value.type
+      }
+    }
+
+    columns {
+      name = "city"
+      type = "string"
+    }
+  }
+}
+
+# The newest days, written every day by the Lambda function in topup.tf (pipelines/topup.py).
+# obs_date is the local day of the rows. It is in the folder name, not in the file.
+# The range starts on 2026-01-01 and ends at NOW. A day without a file simply gives no rows.
+resource "aws_glue_catalog_table" "weather_recent" {
+  database_name = aws_glue_catalog_database.lake.name
+  name          = "weather_recent"
+  table_type    = "EXTERNAL_TABLE"
+
+  parameters = {
+    EXTERNAL                            = "TRUE"
+    classification                      = "parquet"
+    "projection.enabled"                = "true"
+    "projection.obs_date.type"          = "date"
+    "projection.obs_date.format"        = "yyyy-MM-dd"
+    "projection.obs_date.range"         = "2026-01-01,NOW"
+    "projection.obs_date.interval"      = "1"
+    "projection.obs_date.interval.unit" = "DAYS"
+    "storage.location.template"         = "s3://${aws_s3_bucket.lake.bucket}/lake_recent/weather_hourly/obs_date=$${obs_date}/"
+  }
+
+  partition_keys {
+    name = "obs_date"
+    type = "string"
+  }
+
+  storage_descriptor {
+    location      = "s3://${aws_s3_bucket.lake.bucket}/lake_recent/weather_hourly/"
     input_format  = local.parquet_input_format
     output_format = local.parquet_output_format
 

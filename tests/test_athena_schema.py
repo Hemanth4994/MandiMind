@@ -49,7 +49,7 @@ def test_the_raw_table_is_partitioned_by_year_and_city_like_the_folders():
 
 
 def test_the_curated_table_has_city_as_a_column_and_year_as_the_only_partition():
-    cur = TF[TF.index('resource "aws_glue_catalog_table" "weather_curated"'):]
+    cur = TF[TF.index('resource "aws_glue_catalog_table" "weather_curated"'):TF.index('resource "aws_glue_catalog_table" "weather_recent"')]
     assert re.findall(r'partition_keys \{\s*name = "(\w+)"', cur) == ["year"]
     assert re.search(r'columns \{\s*name = "city"\s*type = "string"\s*\}', cur)
     assert "/lake_curated/weather_hourly/year=$${year}/" in cur

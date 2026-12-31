@@ -18,3 +18,17 @@ output "athena_repair_command" {
   value       = "aws athena start-query-execution --query-string \"MSCK REPAIR TABLE mandimind.weather_raw\" --work-group ${aws_athena_workgroup.lake.name} --region ${var.region}"
 }
 
+output "topup_function" {
+  description = "Name of the daily top-up Lambda function."
+  value       = aws_lambda_function.topup.function_name
+}
+
+output "topup_run_command" {
+  description = "Start one top-up now (it runs in the background; the command returns at once with StatusCode 202)."
+  value       = "aws lambda invoke --function-name ${aws_lambda_function.topup.function_name} --invocation-type Event --region ${var.region} topup_response.json"
+}
+
+output "topup_logs_command" {
+  description = "Show the log lines of the top-up (press Ctrl+C to stop)."
+  value       = "aws logs tail ${aws_cloudwatch_log_group.topup.name} --since 30m --follow --region ${var.region}"
+}
