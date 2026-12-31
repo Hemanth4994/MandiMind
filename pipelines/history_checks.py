@@ -32,7 +32,28 @@ def check_partition(data, year, city):
     increasing = all(a < b for a, b in zip(t, t[1:]))
     out.append(("timestamps_ok", in_year and increasing,
                 f"all in {year}: {in_year}, strictly increasing: {increasing}"))
+    return out + _value_checks(data, city)
 
+
+def check_window(data, start, end, city):
+    """The same checks for a range of days (`start` and `end` are dates, both included). For the daily top-up."""
+    out = []
+    n = len(data["time"])
+    expected = ((end - start).days + 1) * 24
+    out.append(("row_count", n == expected, f"{n} rows, expected {expected}"))
+
+    t = data["time"]
+    first, last = f"{start.isoformat()}T00:00", f"{end.isoformat()}T23:00"
+    in_window = bool(t) and t[0] == first and t[-1] == last
+    increasing = all(a < b for a, b in zip(t, t[1:]))
+    out.append(("timestamps_ok", in_window and increasing,
+                f"first {t[0] if t else None}, last {t[-1] if t else None}, expected {first} to {last}; "
+                f"strictly increasing: {increasing}"))
+    return out + _value_checks(data, city)
+
+
+def _value_checks(data, city):
+    out = []
     cols = [k for k in data if k not in ("time", "grid_lat", "grid_lon", "elevation_m")]
     nulls = sum(1 for k in cols for v in data[k] if v is None)
     out.append(("no_nulls", nulls == 0, f"{nulls} null values"))

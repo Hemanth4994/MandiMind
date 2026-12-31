@@ -63,10 +63,14 @@ class ArchiveClient:
         self.minute_wait = minute_wait
 
     def fetch_year(self, lat, lon, year):
-        """Return {"time": [...], <variable>: [...], "grid_lat": x, "grid_lon": y, "elevation_m": z}."""
+        """One full local year. Return {"time": [...], <variable>: [...], "grid_lat": x, "grid_lon": y, "elevation_m": z}."""
+        return self.fetch_range(lat, lon, f"{year}-01-01", f"{year}-12-31")
+
+    def fetch_range(self, lat, lon, start_date, end_date):
+        """The same for any range of local days (strings like 2026-12-10, both days included)."""
         params = {
             "latitude": lat, "longitude": lon,
-            "start_date": f"{year}-01-01", "end_date": f"{year}-12-31",
+            "start_date": start_date, "end_date": end_date,
             "hourly": ",".join(VARIABLES),
             "timezone": TIMEZONE, "format": "json",
         }

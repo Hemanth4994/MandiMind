@@ -105,3 +105,13 @@ def test_estimated_cost():
     assert hc.estimate_units(365) == pytest.approx(365 / 14)  # a year of 6 variables
     assert hc.estimate_units(14, n_variables=20) == pytest.approx(2.0)
     assert hc.days_in_year(2024) == 366 and hc.days_in_year(2023) == 365
+
+
+def test_a_range_asks_for_exactly_those_days_and_returns_their_hours():
+    from fakes import good_range, api_body as body
+    c, _ = client(FakeResponse(200, body(good_range("2026-12-10", "2026-12-23"))))
+    d = c.fetch_range(12.97, 77.59, "2026-12-10", "2026-12-23")
+    p = c.session.calls[0]["params"]
+    assert (p["start_date"], p["end_date"]) == ("2026-12-10", "2026-12-23")
+    assert len(d["time"]) == 14 * 24 and d["time"][0] == "2026-12-10T00:00" and d["time"][-1] == "2026-12-23T23:00"
+

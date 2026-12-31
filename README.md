@@ -146,7 +146,32 @@ dbt debug                                # checks the connection (an `aws login`
 dbt build                                # builds the models, then runs the tests
 ```
 
-**Kestra.** `kestra/docker-compose.yml` starts Kestra and Postgres on http://localhost:8081 (development settings: default passwords, never expose it to the internet). Start it with `docker compose -f kestra/docker-compose.yml up -d --pull never`. `kestra/flows/mandimind_run.yml` is a copy of the flow: it clones this repo, installs `requirements-run.txt` in a Python container and runs `run_all.py` against a mounted `data/` folder, with a daily 07:00 India-time trigger. Kestra's clock is UTC, so the trigger sets the timezone.
+### Local scheduling with Kestra
+
+`kestra/docker-compose.yml` starts Kestra and Postgres on http://localhost:8081 (development settings: default passwords, never expose it to the internet). Start it with `docker compose -f kestra/docker-compose.yml up -d --pull never`. `kestra/flows/mandimind_run.yml` is a copy of the flow: it clones this repo, installs `requirements-run.txt` in a Python container and runs `run_all.py` against a mounted `data/` folder, with a daily 07:00 India-time trigger. Kestra's clock is UTC, so the trigger sets the timezone.
+
+### Daily top-up
+
+The history load gives final values, but the newest days are missing from it. `pipelines/topup.py` adds them. It runs the same way on a laptop and as an AWS Lambda function (`handler`).
+
+```
+lake_recent/weather_hourly/obs_date=2026-12-10/data.parquet     <- one file per day, all cities, same columns as lake_curated
+```
+
+```bash
+python pipelines/topup.py --dry-run                  # shows the window, calls nothing
+python pipelines/topup.py --cities 3                 # 3 cities, writes the folder lake_recent/
+python pipelines/topup.py --bucket <bucket name>     # all cities, writes s3://<bucket>/lake_recent/
+```
+
+- **A moving window.** Open-Meteo says its ERA5 archive is about 5 days behind. Each run loads the newest 14 days that end 7 days before today, with one API call per city (about 123 calls). It rewrites the whole window every time, so a missed day is filled the next day and the last days are refreshed until they leave the window.
+- **All or nothing.** The run writes nothing unless every city was fetched and passed every check (row count, timestamps from the first to the last hour, no nulls, value ranges, grid cell near the city). So all files of one day always hold the same cities. On any failure it raises an error. In Lambda this makes the invocation fail, which is what an alarm can watch. It stops at once on an API rate limit, and after five errors in a row.
+- **One day, one file.** A year of top-up files is 365 files, not 45,000, so the small-files problem of the raw lake does not come back. Athena reads them through a date partition (`obs_date`).
+- **A way out.** `EXCLUDE_CITIES` (a list of city names for the Lambda settings, or `--exclude`) leaves out a city that keeps failing, so one bad city does not stop the other 122.
+
+Tests (27 for the top-up, 10 for the window checks and the range request) cover the dates, the file layout and schema, an unchanged result on a rerun, the refresh of days that stay in the window, and each failure case with a check that nothing was written. Eight deliberate mistakes in `topup.py` were each caught by at least one test.
+
+Not yet verified against the real API: what it returns for the newest days when they are not ready (an error or empty values). The checks refuse both cases, so such a run fails and writes nothing.
 
 ## Tests
 
@@ -155,11 +180,11 @@ pip install -r requirements-run.txt "mcp[cli]>=2,<3" pytest
 python -m pytest -q
 ```
 
-The 114 tests need no network and no API key. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. Eight of them run the Spark job and are skipped when PySpark or Java is not installed; GitHub Actions runs them in a separate `spark` job. Five tests check that the Athena table definitions in `infra/athena.tf` match the real Parquet files (one of the five is among the eight). Seventeen tests run the dbt model SQL in DuckDB and check the exact numbers; a separate `dbt` job also runs `dbt parse`. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
+The 151 tests need no network and no API key. They cover each quality check and each injected fault, the run recorder (using `--no-ingest`), the failure classes, that the queries cannot write, and the MCP server itself, started as a separate process and called over stdio. Eight of them run the Spark job and are skipped when PySpark or Java is not installed; GitHub Actions runs them in a separate `spark` job. Five tests check that the Athena table definitions in `infra/athena.tf` match the real Parquet files (one of the five is among the eight). Seventeen tests run the dbt model SQL in DuckDB and check the exact numbers; a separate `dbt` job also runs `dbt parse`. Twenty-seven tests run the daily top-up with a fake API and a fake S3 client. They do not cover the live loads from the two APIs or the Kestra flow. GitHub Actions runs them on every push.
 
 ## What is not built yet
 
-- The history loader has run against the real API (the backfill is in progress). The S3 bucket and a cost alert are applied with Terraform (`infra/`). The Spark compaction job has run on a part of the lake; its final run needs the full backfill. The Athena tables are applied and give the same answers on the raw and the curated copy. The dbt models run on Athena (`dbt build` passes). The scheduled cloud run, the CI deploy role and the dashboard are next.
+- The history loader has run against the real API (the backfill is in progress). The S3 bucket and a cost alert are applied with Terraform (`infra/`). The Spark compaction job has run on a part of the lake; its final run needs the full backfill. The Athena tables are applied and give the same answers on the raw and the curated copy. The dbt models run on Athena (`dbt build` passes). The daily top-up code is written and tested but has not yet run against the real API. The scheduled cloud run (Lambda and EventBridge in Terraform), the CI deploy role and the dashboard are next.
 - The mandi source has returned only errors so far (HTTP 502 and timeouts since 2026-11-07), so there are no mandi rows and no mandi checks yet; its column names are unknown.
 - The AI on-call agent (retrieval over run history and runbooks, a LangGraph agent, evaluations) is planned, not built. The MCP server is the layer it would use.
 - dbt models, deployment on AWS with Terraform, and alerting when a run is green but wrong are not done.
