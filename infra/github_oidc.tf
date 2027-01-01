@@ -1,6 +1,6 @@
 # GitHub Actions runs `dbt build` on Athena every day (.github/workflows/dbt-daily.yml).
 # It needs AWS access. It does NOT get a stored password or key. The way it works:
-#   1. The job asks GitHub for a short-lived token that says "I am a run of repo <owner>/<repo> on branch main".
+#   1. The job asks GitHub for a short-lived token that says "I am a run of repo <owner>/<repo> (with their numeric IDs) on branch main".
 #   2. AWS checks the token against the GitHub identity provider below, and against the conditions in the role's trust policy.
 #   3. If they match, AWS gives the job temporary credentials (one hour) for the role mandimind-github-dbt.
 # A run from another repo, another branch or a pull request gets no access. Nothing secret sits in GitHub, except the role's
@@ -12,12 +12,12 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   dbt_schema = "mandimind_dbt" # the Glue database where dbt builds its views and tables (dbt/profiles.yml)
 
-  # GitHub writes the repository name in the token. The condition compares text exactly, so both spellings are allowed.
-  # A name on GitHub is unique whatever its case, so the second spelling cannot belong to somebody else.
-  github_subjects = distinct([
-    "repo:${var.github_repo}:ref:refs/heads/main",
-    "repo:${lower(var.github_repo)}:ref:refs/heads/main",
-  ])
+  # GitHub writes the owner and the repository into the token together with their numeric IDs, for example
+  # repo:Owner@123/Name@456:ref:refs/heads/main (CloudTrail showed this on the first run). The IDs never change, so a new
+  # repository that later gets the same name cannot use the role. The condition compares the text exactly.
+  github_owner   = split("/", var.github_repo)[0]
+  github_name    = split("/", var.github_repo)[1]
+  github_subject = "repo:${local.github_owner}@${var.github_owner_id}/${local.github_name}@${var.github_repo_id}:ref:refs/heads/main"
 
   glue_arn = "arn:aws:glue:${var.region}:${local.account_id}"
 }
@@ -54,7 +54,7 @@ data "aws_iam_policy_document" "github_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = local.github_subjects
+      values   = [local.github_subject]
     }
   }
 }

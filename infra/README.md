@@ -95,7 +95,7 @@ The job has **no stored AWS key**. `github_oidc.tf` creates:
 | Resource | What it is |
 |---|---|
 | `aws_iam_openid_connect_provider.github` | The identity provider for GitHub. An account can have only one. If yours has one already, set `github_oidc_provider_arn` in `terraform.tfvars` and Terraform skips this |
-| `aws_iam_role.github_dbt` | The role `mandimind-github-dbt`. Only a run of this repository on the `main` branch can assume it (`github_repo`), and only for one hour |
+| `aws_iam_role.github_dbt` | The role `mandimind-github-dbt`. Only a run of this repository on the `main` branch can assume it, and only for one hour. The repository is pinned by name and by the numeric owner and repository IDs that GitHub writes in the token (`github_repo`, `github_owner_id`, `github_repo_id`) |
 | `aws_iam_role_policy.github_dbt` | What the role may do: run queries in the workgroup `mandimind`, read the curated and recent files, write tables only in the Glue database `mandimind_dbt` and files only under `dbt/` and `athena-results/`. It cannot change the source tables or read the raw lake |
 
 **Setup, one time:**
@@ -118,7 +118,7 @@ Then, in GitHub, open the repository, **Settings**, **Secrets and variables**, *
 Both are secrets because the repository is public: the role name contains your account number, and GitHub hides secret values in the logs. Start the first run by hand: **Actions**, **dbt-daily**, **Run workflow**.
 
 Notes:
-- If the run stops at "Not authorized to perform sts:AssumeRoleWithWebIdentity", the repository name or the branch does not match `github_repo` in `variables.tf` and `main`.
+- If the run stops at "Not authorized to perform sts:AssumeRoleWithWebIdentity", the token does not match the trust rule. The role's secret can be right and the rule wrong: on the first run GitHub sent `repo:Owner@<owner id>/Name@<repo id>:ref:refs/heads/main`, with numeric IDs, not the plain name. AWS does not show the reason in the job, but CloudTrail shows the `sub` that was refused (wait about 10 minutes): `aws cloudtrail lookup-events --region ap-southeast-2 --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity --max-results 5`, then read `userIdentity.userName` in the events. Put the IDs in `github_owner_id` and `github_repo_id` (or in `terraform.tfvars`) and apply again. The IDs of a public repository: `(Invoke-RestMethod https://api.github.com/repos/<owner>/<name>).id` and `.owner.id`.
 - If it stops with "AccessDenied" and an action name, the role lacks that action. Add it to `github_dbt` in `github_oidc.tf` and apply again. The list was made from the calls that dbt-athena makes, but it has not been tested on a real run yet.
 - GitHub may start a scheduled run some minutes late. GitHub also pauses scheduled workflows in a public repository after 60 days without any activity in it.
 

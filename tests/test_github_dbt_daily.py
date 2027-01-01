@@ -56,12 +56,29 @@ def test_the_token_must_be_for_aws_and_from_the_main_branch_of_this_repository()
     by_variable = {v: (t, vals.strip()) for t, v, vals in conditions}
     assert by_variable["token.actions.githubusercontent.com:aud"] == ("StringEquals", '["sts.amazonaws.com"]')
     test, values = by_variable["token.actions.githubusercontent.com:sub"]
-    assert test == "StringEquals" and values == "local.github_subjects"           # exact text, no wildcard
-    subjects = OIDC[OIDC.index("github_subjects = distinct(["):]
-    subjects = subjects[:subjects.index("])")]
-    assert re.findall(r'"(repo:[^"]+)"', subjects) == ["repo:${var.github_repo}:ref:refs/heads/main",
-                                                       "repo:${lower(var.github_repo)}:ref:refs/heads/main"]
-    assert "*" not in subjects and "pull_request" not in subjects
+    assert test == "StringEquals" and values == "[local.github_subject]"          # exact text, no wildcard
+    subject = re.search(r'github_subject\s*=\s*"([^"]+)"', OIDC).group(1)
+    assert subject == ("repo:${local.github_owner}@${var.github_owner_id}/${local.github_name}@${var.github_repo_id}"
+                       ":ref:refs/heads/main")
+    assert "*" not in subject and "pull_request" not in subject
+
+
+def default(name):
+    return re.search(rf'variable "{name}".*?default\s*=\s*"([^"]+)"', VARIABLES, re.S).group(1)
+
+
+def test_the_subject_built_from_the_defaults_is_the_one_github_really_sends():
+    """CloudTrail showed this exact text on 2027-01-01 when the first run was refused (GitHub writes the numeric IDs in it)."""
+    owner, name = default("github_repo").split("/")
+    built = f"repo:{owner}@{default('github_owner_id')}/{name}@{default('github_repo_id')}:ref:refs/heads/main"
+    assert built == "repo:Hemanth4994@150212310/MandiMind@1459995228:ref:refs/heads/main"
+
+
+def test_the_ids_must_be_digits():
+    for name in ("github_owner_id", "github_repo_id"):
+        block = brace_block(VARIABLES, VARIABLES.index(f'variable "{name}"'))
+        assert re.search(r'regex\("\^\[0-9\]\+\$", var\.' + name + r'\)', block)
+        assert default(name).isdigit()
 
 
 def test_the_default_repository_is_an_owner_and_name():

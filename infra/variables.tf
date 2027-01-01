@@ -51,6 +51,28 @@ variable "github_repo" {
   default     = "Hemanth4994/MandiMind"
 }
 
+variable "github_owner_id" {
+  description = "The numeric ID of the GitHub owner. GitHub puts it in the token as owner@ID. Find it: (Invoke-RestMethod https://api.github.com/repos/<owner>/<name>).owner.id"
+  type        = string
+  default     = "150212310"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_owner_id))
+    error_message = "github_owner_id must be digits only."
+  }
+}
+
+variable "github_repo_id" {
+  description = "The numeric ID of the GitHub repository. GitHub puts it in the token as name@ID. Find it: (Invoke-RestMethod https://api.github.com/repos/<owner>/<name>).id"
+  type        = string
+  default     = "1459995228"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repo_id))
+    error_message = "github_repo_id must be digits only."
+  }
+}
+
 variable "github_oidc_provider_arn" {
   description = "ARN of the GitHub identity provider, if this account already has one (AWS allows only one). Empty: Terraform makes it."
   type        = string
