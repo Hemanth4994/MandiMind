@@ -1,8 +1,16 @@
 version: 2
 
 models:
+  - name: stg_weather_history
+    description: Hourly weather with readable column names, from the Spark output (final values). A view, so it stores no data.
+
+  - name: stg_weather_recent
+    description: Hourly weather of the newest days, from the daily Lambda top-up (preliminary values). A view.
+
   - name: stg_weather_hourly
-    description: Hourly weather with readable column names. A view over the lake, so it stores no data.
+    description: >
+      History plus recent, one row per city and hour. History wins: a recent row is used only when the history
+      has no data for that city and year. A view.
 
   - name: daily_city_weather
     description: One row per city and day. Built from the hourly rows. Local India time.
@@ -14,9 +22,16 @@ models:
       - name: hours
         description: Hours that went into the day. Must be 24.
         tests: [not_null]
+      - name: data_source
+        description: "`history` (final values) or `recent` (preliminary values of the newest days)."
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['history', 'recent']
 
   - name: city_year_climate
-    description: One row per city and year, built from the daily table.
+    description: One row per city and year, built from the daily table. Full years from the history only.
     columns:
       - name: city
         tests: [not_null]

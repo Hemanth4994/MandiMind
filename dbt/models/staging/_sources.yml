@@ -38,3 +38,36 @@ sources:
           - name: wind_speed_10m
             description: Wind speed 10 m above ground, km/h.
             tests: [not_null]
+      - name: weather_recent
+        description: >
+          The newest days, written every day by the Lambda top-up (pipelines/topup.py): one file per day with all cities.
+          The values are preliminary and may change a little when the year is loaded into the history.
+          Source: Open-Meteo historical API (ERA5), CC BY 4.0.
+        columns:
+          - name: city
+            description: City slug, for example `pune`.
+            tests: [not_null]
+          - name: ts
+            description: Hour, in local India time (Asia/Kolkata).
+            tests: [not_null]
+          - name: obs_date
+            description: Partition column, as text (yyyy-MM-dd). It comes from the folder name.
+            tests: [not_null]
+          - name: temperature_2m
+            description: Air temperature 2 m above ground, degrees Celsius.
+            tests: [not_null]
+          - name: relative_humidity_2m
+            description: Relative humidity, percent.
+            tests: [not_null]
+          - name: precipitation
+            description: Rain and snow in the hour, millimetres.
+            tests: [not_null]
+          - name: surface_pressure
+            description: Air pressure at the surface, hPa.
+            tests: [not_null]
+          - name: cloud_cover
+            description: Cloud cover, percent.
+            tests: [not_null]
+          - name: wind_speed_10m
+            description: Wind speed 10 m above ground, km/h.
+            tests: [not_null]
