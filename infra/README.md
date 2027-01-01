@@ -86,6 +86,42 @@ To pause the schedule (for example while the history backfill uses the API limit
 
 Cost: by my estimate, one run a day uses about 4,500 GB-seconds of Lambda in a month. The always-free amount is much larger, as far as I know. Look at the Billing page after a week to confirm.
 
+## Daily dbt run in GitHub Actions
+
+`.github/workflows/dbt-daily.yml` runs `dbt build` on Athena every day at 07:00 India time, one hour after the top-up. The build runs the models and all data tests. The freshness test fails it when the top-up has stopped. When a run fails, GitHub sends you an email.
+
+The job has **no stored AWS key**. `github_oidc.tf` creates:
+
+| Resource | What it is |
+|---|---|
+| `aws_iam_openid_connect_provider.github` | The identity provider for GitHub. An account can have only one. If yours has one already, set `github_oidc_provider_arn` in `terraform.tfvars` and Terraform skips this |
+| `aws_iam_role.github_dbt` | The role `mandimind-github-dbt`. Only a run of this repository on the `main` branch can assume it (`github_repo`), and only for one hour |
+| `aws_iam_role_policy.github_dbt` | What the role may do: run queries in the workgroup `mandimind`, read the curated and recent files, write tables only in the Glue database `mandimind_dbt` and files only under `dbt/` and `athena-results/`. It cannot change the source tables or read the raw lake |
+
+**Setup, one time:**
+
+```bash
+cd infra
+terraform validate
+terraform plan        # read it: 3 resources to add (2 if the account already has the GitHub provider), nothing else changes
+terraform apply       # type yes
+terraform output -raw github_dbt_role_arn        # shows the role name. Do NOT paste it into chat or a file
+```
+
+Then, in GitHub, open the repository, **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. Make two secrets:
+
+| Secret name | Value |
+|---|---|
+| `AWS_DBT_ROLE_ARN` | the text that `terraform output -raw github_dbt_role_arn` printed |
+| `LAKE_BUCKET` | the bucket name (`terraform output lake_bucket`) |
+
+Both are secrets because the repository is public: the role name contains your account number, and GitHub hides secret values in the logs. Start the first run by hand: **Actions**, **dbt-daily**, **Run workflow**.
+
+Notes:
+- If the run stops at "Not authorized to perform sts:AssumeRoleWithWebIdentity", the repository name or the branch does not match `github_repo` in `variables.tf` and `main`.
+- If it stops with "AccessDenied" and an action name, the role lacks that action. Add it to `github_dbt` in `github_oidc.tf` and apply again. The list was made from the calls that dbt-athena makes, but it has not been tested on a real run yet.
+- GitHub may start a scheduled run some minutes late. GitHub also pauses scheduled workflows in a public repository after 60 days without any activity in it.
+
 ## Notes
 
 - **Credentials.** The provider is pinned to 6.23.0 or newer: the first version that reads `aws login` credentials. The provider block has no `profile`, on purpose.

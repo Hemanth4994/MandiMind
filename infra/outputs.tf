@@ -32,3 +32,11 @@ output "topup_logs_command" {
   description = "Show the log lines of the top-up (press Ctrl+C to stop)."
   value       = "aws logs tail ${aws_cloudwatch_log_group.topup.name} --since 30m --follow --region ${var.region}"
 }
+
+# Marked sensitive: the role name contains the account number, so it stays out of the plan and apply text.
+# Copy it into the GitHub secret AWS_DBT_ROLE_ARN with:  terraform output -raw github_dbt_role_arn
+output "github_dbt_role_arn" {
+  description = "Role that the daily GitHub Actions dbt run assumes. Put it in the GitHub secret AWS_DBT_ROLE_ARN."
+  value       = aws_iam_role.github_dbt.arn
+  sensitive   = true
+}

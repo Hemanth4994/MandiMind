@@ -44,3 +44,15 @@ variable "topup_exclude_cities" {
   type        = string
   default     = ""
 }
+
+variable "github_repo" {
+  description = "The GitHub repository that may run dbt in AWS, as owner/name."
+  type        = string
+  default     = "Hemanth4994/MandiMind"
+}
+
+variable "github_oidc_provider_arn" {
+  description = "ARN of the GitHub identity provider, if this account already has one (AWS allows only one). Empty: Terraform makes it."
+  type        = string
+  default     = ""
+}
