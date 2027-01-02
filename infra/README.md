@@ -2,7 +2,7 @@
 
 Terraform code for one private S3 bucket in `ap-southeast-2` (encrypted, public access blocked, unfinished uploads removed after 7 days), an optional monthly cost alert, Athena (`athena.tf`: a Glue database, three tables over the lake and a workgroup) and the daily top-up in the cloud (`topup.tf`: a Lambda function, a daily schedule, an alarm and an email).
 
-**Status:** the bucket, the budget and Athena are applied. `topup.tf` and the `weather_recent` table are new. Their syntax and formatting are checked, and tests compare them with the code (`tests/test_topup_infra.py`), but nobody has run `terraform validate` or `apply` on them yet.
+**Status:** everything in this folder is applied: the bucket, the budget, Athena (three tables and the workgroup), the daily top-up (`topup.tf`) and the GitHub role for the dbt run (`github_oidc.tf`). Tests compare the files with the code (`tests/test_topup_infra.py`, `tests/test_github_dbt_daily.py`).
 
 ## Steps (from the project root, with `aws login` done)
 
@@ -45,7 +45,7 @@ terraform destroy
 
 Register the partitions of the raw table after each upload of new city-years (`terraform output athena_repair_command` prints the command). The curated table does not need this: it uses partition projection, so Athena finds the `year=` folders by itself.
 
-`sql/athena/compare.sql` has the same three queries for both tables. Run them in the console and write down "Data scanned" and "Run time".
+`sql/athena/compare.sql` has the same three queries for both tables. `python pipelines/athena_compare.py` runs them 3 times each through the AWS CLI (it needs an `aws login` session), keeps the middle value of "Data scanned" and the run time, checks that both tables give the same answer and writes `sql/athena/compare_results.md`. You can also run them by hand in the console.
 
 ## Daily top-up in the cloud
 

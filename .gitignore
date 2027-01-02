@@ -19,3 +19,5 @@ dbt/.user.yml
 
 lake_recent/
 build/
+
+*.zip
